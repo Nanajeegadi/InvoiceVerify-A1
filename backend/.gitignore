@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Environment variables & secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+
+# Uploaded supplier invoices (NEVER commit potentially sensitive documents)
+uploads/*
+!uploads/.gitkeep
+
+# Local SQLite database files (NEVER commit production invoice data)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+!data/.gitkeep
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OCR language traineddata cache
+*.traineddata
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

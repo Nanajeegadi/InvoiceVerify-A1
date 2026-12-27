@@ -1,0 +1,48 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 475 >>
+stream
+BT
+/F1 11 Tf
+50 760 Td
+16 TL
+(INVOICE COPY) Tj
+T* (Vendor: Acme Supply, Limited) Tj
+T* (Address: 14 High St, Bristol BS1 2AB) Tj
+T* (Invoice Number: INV 2026 / 1001) Tj
+T* (Invoice Date: 2026-12-01) Tj
+T* (Due Date: 2026-12-31) Tj
+T* (Currency: GBP) Tj
+T* (Road safety cones \(pack of 10\)     5        50.00    250.00) Tj
+T* (High-visibility barrier tape      10        10.00    100.00) Tj
+T* (Subtotal: 350.00) Tj
+T* (VAT \(20%\): 70.00) Tj
+T* (Total Due: GBP 420.00) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+837
+%%EOF
