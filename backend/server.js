@@ -21,8 +21,9 @@ if (isProduction) {
 // Security HTTP headers
 app.use(helmet());
 
-// Configure CORS from environment variable (comma-separated origins)
-const DEFAULT_DEV_ORIGINS = [
+// Configure strict CORS policy using exact origins (no wildcard "*" allowed)
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://invoice-verify-a1.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
@@ -32,28 +33,17 @@ function normalizeOrigin(origin) {
   return String(origin || '').trim().replace(/\/+$/, '');
 }
 
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function compileOriginMatcher(pattern) {
-  const normalized = normalizeOrigin(pattern);
-  if (!normalized) return null;
-  if (normalized === '*') {
-    return () => true;
-  }
-  if (normalized.includes('*')) {
-    const regex = new RegExp(`^${normalized.split('*').map(escapeRegex).join('.*')}$`);
-    return (origin) => regex.test(origin);
-  }
-  return (origin) => origin === normalized;
-}
-
-const rawCorsOrigins = process.env.CORS_ORIGIN
+const rawCorsEntries = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map(normalizeOrigin).filter(Boolean)
   : [];
-const allowedOrigins = rawCorsOrigins.length > 0 ? rawCorsOrigins : DEFAULT_DEV_ORIGINS;
-const originMatchers = allowedOrigins.map(compileOriginMatcher).filter(Boolean);
+
+const ignoredWildcardEntries = rawCorsEntries.filter((entry) => entry.includes('*'));
+const envCorsOrigins = rawCorsEntries.filter((entry) => !entry.includes('*'));
+
+const allowedOrigins = new Set([
+  ...DEFAULT_ALLOWED_ORIGINS.map(normalizeOrigin),
+  ...envCorsOrigins,
+]);
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -62,7 +52,7 @@ const corsOptions = {
       return callback(null, true);
     }
     const normalizedRequestOrigin = normalizeOrigin(origin);
-    if (originMatchers.some((match) => match(normalizedRequestOrigin))) {
+    if (allowedOrigins.has(normalizedRequestOrigin)) {
       return callback(null, true);
     }
     const corsError = new Error(`Origin ${origin} is not allowed by CORS policy.`);
@@ -73,6 +63,7 @@ const corsOptions = {
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
   credentials: true,
+  optionsSuccessStatus: 204,
 };
 
 app.use(cors(corsOptions));
@@ -186,17 +177,13 @@ function startServer() {
   try {
     connectDB();
 
-    if (isProduction) {
-      if (rawCorsOrigins.length === 0) {
-        console.warn(
-          '[CORS Warning] CORS_ORIGIN is not set in production; falling back to localhost dev origins. Set CORS_ORIGIN to your deployed frontend URL.'
-        );
-      } else if (allowedOrigins.includes('*')) {
-        console.warn(
-          '[CORS Warning] CORS_ORIGIN is set to "*" with credentials enabled. Restrict CORS_ORIGIN to your exact Vercel domain(s) in production.'
-        );
-      }
+    if (ignoredWildcardEntries.length > 0) {
+      console.warn(
+        `[CORS Warning] Wildcard origins are not allowed and were ignored: ${ignoredWildcardEntries.join(', ')}. Use exact origins in CORS_ORIGIN.`
+      );
+    }
 
+    if (isProduction) {
       const dbPath = process.env.SQLITE_DB_PATH || 'data/invoices.db';
       if (dbPath !== ':memory:' && !path.isAbsolute(dbPath)) {
         console.warn(
@@ -217,6 +204,7 @@ function startServer() {
       console.log(
         `[Server] AI Invoice Verification Backend listening on http://${displayHost}:${PORT} (bound to ${HOST})`
       );
+      console.log(`[CORS] Allowed exact origins: ${Array.from(allowedOrigins).join(', ')}`);
       console.log(
         `[AI] Gemini configured: ${isAiConfigured() ? 'YES' : 'NO (set GEMINI_API_KEY in server environment)'} | Model: ${getGeminiModel()}`
       );

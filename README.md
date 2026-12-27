@@ -295,9 +295,9 @@ Deploy the **backend API** to **Render** and the **React/Vite frontend** to **Ve
 
 ### 3. Connect CORS & Verify End-to-End
 
-1. Copy your live Vercel URL (e.g., `https://your-project.vercel.app`).
-2. In Render → **Environment**, set `CORS_ORIGIN` to that exact origin (comma-separated if you also have a custom domain; avoid `*` in production). Save and let Render redeploy/restart.
-   - To allow Vercel preview deployments, you can explicitly include a scoped pattern like `https://your-project-*.vercel.app` instead of `*`.
+1. Copy your live Vercel URL (e.g., `https://invoice-verify-a1.vercel.app`).
+2. In Render → **Environment**, set `CORS_ORIGIN` to your exact origin(s), comma-separated (wildcard `*` origins are rejected/ignored by the backend). Save and let Render redeploy/restart.
+   - `https://invoice-verify-a1.vercel.app` and `http://localhost:5173` are also included in the backend's default exact allowlist.
 3. Verify the production checklist:
    - `GET https://<render-url>/api/health` → `200`, `database.connected: true`, `ai.configured: true`.
    - Open your Vercel URL → sidebar shows backend connected and **Gemini AI Ready**; zero CORS errors in browser DevTools Console.
