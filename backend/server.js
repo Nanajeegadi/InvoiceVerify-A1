@@ -23,12 +23,12 @@ app.use(helmet());
 
 // Configure strict CORS policy using exact origins (no wildcard "*" allowed)
 const DEFAULT_ALLOWED_ORIGINS = [
-  'https://invoice-verify-a1.vercel.app',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:3000',
+  "https://frontend-phi-roan-11.vercel.app",
+  "https://invoice-verify-a1.vercel.app",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:3000",
 ];
-
 function normalizeOrigin(origin) {
   return String(origin || '').trim().replace(/\/+$/, '');
 }

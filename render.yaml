@@ -14,7 +14,7 @@ services:
     runtime: node
     plan: starter
     rootDir: backend
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci --omit=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true

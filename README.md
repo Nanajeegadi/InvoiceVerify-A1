@@ -255,7 +255,7 @@ Deploy the **backend API** to **Render** and the **React/Vite frontend** to **Ve
 #### Option A: Blueprint Deploy (Recommended)
 1. Push your latest code to GitHub (confirm `git status` shows **no** `.env`, `*.db*`, `uploads/*`, or `*.traineddata` files).
 2. In the [Render Dashboard](https://dashboard.render.com/), click **New → Blueprint** and select your repository.
-3. Render detects `render.yaml` (`rootDir: backend`, `buildCommand: npm ci --omit=dev`, `startCommand: npm start`, `healthCheckPath: /api/health`, `NODE_VERSION: 22`, and a **1 GB persistent disk** mounted at `/var/data`).
+3. Render detects `render.yaml` (`rootDir: backend`, `buildCommand: npm ci --omit=dev && npm run build`, `startCommand: npm start`, `healthCheckPath: /api/health`, `NODE_VERSION: 22`, and a **1 GB persistent disk** mounted at `/var/data`).
 4. When prompted for the `sync: false` variables, enter:
    - `GEMINI_API_KEY`: Your real Google AI Studio API key (stored encrypted on Render; never commit it).
    - `CORS_ORIGIN`: Your exact Vercel frontend URL (e.g., `https://invoice-verify-a1.vercel.app`, no trailing slash). You can set a placeholder initially and update it right after deploying Vercel.
@@ -264,7 +264,7 @@ Deploy the **backend API** to **Render** and the **React/Vite frontend** to **Ve
 #### Option B: Manual Web Service Setup
 - **Root Directory:** `backend`
 - **Runtime:** `Node` (set `NODE_VERSION=22`)
-- **Build Command:** `npm ci --omit=dev`
+- **Build Command:** `npm ci --omit=dev && npm rebuild better-sqlite3`
 - **Start Command:** `npm start`
 - **Health Check Path:** `/api/health`
 - **Persistent Disk:** Mount a disk (e.g. `1 GB`) at `/var/data` and set:
