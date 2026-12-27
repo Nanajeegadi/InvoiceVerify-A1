@@ -12,6 +12,7 @@ An AI-powered supplier invoice verification system designed for a City Council a
 - [Project Structure](#project-structure)
 - [Installation & Setup](#installation--setup)
 - [Environment Variables Configuration](#environment-variables-configuration)
+- [Production Deployment (Render + Vercel)](#production-deployment-render--vercel)
 - [API Details](#api-details)
 - [Design Choices](#design-choices)
 - [Questions and Assumptions](#questions-and-assumptions)
@@ -55,7 +56,7 @@ Accounts payable teams process supplier invoices arriving in mixed formats—cle
 | Layer | Technologies |
 | --- | --- |
 | **Frontend** | React 18, React Router v6, Vite 6, Axios, Lucide React, CSS |
-| **Backend** | Node.js (`>= 18.0.0`), Express 4, Multer, CORS, Helmet, Morgan, dotenv |
+| **Backend** | Node.js (`>= 20.0.0`, recommended `22 LTS`), Express 4, Multer, CORS, Helmet, Morgan, dotenv |
 | **Database** | SQLite via `better-sqlite3` (`^12.9.0`) with WAL mode & foreign keys |
 | **Text / OCR** | `pdf-parse` (`^2.4.5`), `tesseract.js` (`^6.0.0`) |
 | **AI Extraction** | Google Gemini API via official `@google/genai` SDK (`^1.0.0`) |
@@ -104,7 +105,7 @@ Ai-invoice-verification-system/
 │   │   ├── hooks/                     # useHealth.js, useInvoices.js, useToast.jsx
 │   │   ├── pages/                     # Dashboard, UploadInvoice, InvoiceReview, InvoiceHistory,
 │   │   │                              # Verification, ApprovalManagement
-│   │   ├── services/api.js            # Axios client reading VITE_API_BASE_URL
+│   │   ├── services/api.js            # Axios client reading VITE_API_URL (fallback: VITE_API_BASE_URL)
 │   │   ├── utils/formatters.js        # Currency/date/status formatting helpers
 │   │   ├── App.jsx                    # Client-side routes
 │   │   ├── index.css                  # Application styling
@@ -113,8 +114,10 @@ Ai-invoice-verification-system/
 │   ├── .gitignore                     # Frontend ignore rules
 │   ├── index.html
 │   ├── package.json
+│   ├── vercel.json                    # Vercel SPA rewrite & security header config
 │   └── vite.config.js                 # Vite config (port 5173)
 ├── .gitignore                         # Root ignore rules (protects .env, DBs, uploads, node_modules)
+├── render.yaml                        # Render Blueprint for backend + persistent disk
 ├── QUESTIONS_AND_ASSUMPTIONS.md       # Stakeholder questions & system assumptions
 ├── VERIFICATION_LOG.md                # Test cases, executed results & pending checks
 └── README.md
@@ -126,7 +129,7 @@ Ai-invoice-verification-system/
 
 ### Prerequisites
 
-- **Node.js** `>= 18.0.0` (includes `npm`)
+- **Node.js** `>= 20.16.0` (LTS `22` recommended; required by `better-sqlite3`, `@google/genai`, and `pdf-parse`)
 - **No separate database server required** — SQLite runs embedded and automatically creates `backend/data/invoices.db` on startup
 - **Google Gemini API key** from [Google AI Studio](https://aistudio.google.com/) (required for live AI extraction; without it, PDF/OCR extraction and validation still run and AI status cleanly reports `skipped`)
 
@@ -235,8 +238,72 @@ Based on `frontend/.env.example`:
 
 | Variable | Default / Example | Purpose |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://localhost:5000` | Backend API base URL (never place Gemini API keys here) |
+| `VITE_API_URL` | `http://localhost:5000` | Backend API base URL (`VITE_API_BASE_URL` also accepted as legacy fallback; never place Gemini API keys here) |
 | `VITE_MAX_FILE_SIZE_MB` | `10` | Client-side file size validation hint (MB) |
+
+---
+
+## Production Deployment (Render + Vercel)
+
+Deploy the **backend API** to **Render** and the **React/Vite frontend** to **Vercel**. The repository includes [`render.yaml`](./render.yaml) and [`frontend/vercel.json`](./frontend/vercel.json) pre-configured for both platforms.
+
+> [!IMPORTANT]
+> **Security & Access Control Notice:** This app does not yet include built-in user authentication/RBAC. Before exposing a public production URL with real supplier invoices or a billed Gemini API key, add authentication (SSO/JWT), restrict access, and configure Gemini API usage quotas/billing alerts in Google AI Studio.
+
+### 1. Deploy the Backend on Render
+
+#### Option A: Blueprint Deploy (Recommended)
+1. Push your latest code to GitHub (confirm `git status` shows **no** `.env`, `*.db*`, `uploads/*`, or `*.traineddata` files).
+2. In the [Render Dashboard](https://dashboard.render.com/), click **New → Blueprint** and select your repository.
+3. Render detects `render.yaml` (`rootDir: backend`, `buildCommand: npm ci --omit=dev`, `startCommand: npm start`, `healthCheckPath: /api/health`, `NODE_VERSION: 22`, and a **1 GB persistent disk** mounted at `/var/data`).
+4. When prompted for the `sync: false` variables, enter:
+   - `GEMINI_API_KEY`: Your real Google AI Studio API key (stored encrypted on Render; never commit it).
+   - `CORS_ORIGIN`: Your exact Vercel frontend URL (e.g., `https://invoice-verify-a1.vercel.app`, no trailing slash). You can set a placeholder initially and update it right after deploying Vercel.
+5. Click **Apply** and wait for the deploy to finish. Confirm `GET https://<your-render-service>.onrender.com/api/health` returns `200 OK` with `"connected": true` and `"configured": true`.
+
+#### Option B: Manual Web Service Setup
+- **Root Directory:** `backend`
+- **Runtime:** `Node` (set `NODE_VERSION=22`)
+- **Build Command:** `npm ci --omit=dev`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/health`
+- **Persistent Disk:** Mount a disk (e.g. `1 GB`) at `/var/data` and set:
+  - `SQLITE_DB_PATH=/var/data/invoices.db`
+  - `UPLOAD_DIR=/var/data/uploads`
+- **Required Env Vars:** `NODE_ENV=production`, `GEMINI_API_KEY`, `CORS_ORIGIN` (exact Vercel origin, comma-separated if multiple). Do **not** set `PORT` manually; Render injects it automatically.
+
+#### SQLite Persistence & Plan Trade-Offs
+- Render's default container filesystem is **ephemeral** — without a Persistent Disk, both `invoices.db` and uploaded invoices are wiped on every restart or redeploy.
+- **Persistent Disks require a paid Render Web Service plan (`starter` or higher)** and a **single instance** (SQLite WAL mode is not safe across multiple replicas).
+- If you only want to demo on Render's **Free** tier, remove the `disk:` block and change `plan:` to `free` in `render.yaml`, and note that data/uploads will reset after redeploys or idle restarts (cold starts also take ~30–60s).
+- On low-memory instances (e.g., 512 MB RAM), Tesseract OCR + PDF screenshot rendering can spike memory; set `ENABLE_OCR_FALLBACK=false` if needed (Gemini multimodal vision still extracts scanned PDFs and images).
+- Set up periodic backups of `/var/data/invoices.db` (e.g., using SQLite's `.backup` command or Render disk snapshots).
+
+### 2. Deploy the Frontend on Vercel
+
+1. In the [Vercel Dashboard](https://vercel.com/new), import the same GitHub repository.
+2. Configure the project settings:
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** `Vite` (auto-detected via `frontend/vercel.json`)
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. Under **Environment Variables**, add:
+   - `VITE_API_URL` = `https://invoiceverify-a1.onrender.com` *(no trailing slash; `VITE_API_BASE_URL` is also supported as a legacy alias)*
+   - `VITE_MAX_FILE_SIZE_MB` = `10`
+   - **Never** add `GEMINI_API_KEY` or any secret to Vercel environment variables — all `VITE_*` variables are embedded into the public browser bundle.
+4. Click **Deploy**. `frontend/vercel.json` automatically configures SPA rewrites (`/(.*) -> /index.html`) so refreshing deep links like `/upload`, `/review/1`, `/history`, `/verification`, and `/approvals` does not return 404.
+
+### 3. Connect CORS & Verify End-to-End
+
+1. Copy your live Vercel URL (e.g., `https://your-project.vercel.app`).
+2. In Render → **Environment**, set `CORS_ORIGIN` to that exact origin (comma-separated if you also have a custom domain; avoid `*` in production). Save and let Render redeploy/restart.
+   - To allow Vercel preview deployments, you can explicitly include a scoped pattern like `https://your-project-*.vercel.app` instead of `*`.
+3. Verify the production checklist:
+   - `GET https://<render-url>/api/health` → `200`, `database.connected: true`, `ai.configured: true`.
+   - Open your Vercel URL → sidebar shows backend connected and **Gemini AI Ready**; zero CORS errors in browser DevTools Console.
+   - Refresh directly on `/upload` and `/history` → loads properly (no 404).
+   - Upload a test invoice → verify extraction, validation, and duplicate check work.
+   - Restart the Render service (with persistent disk attached) → confirm the uploaded invoice still appears in History.
 
 ---
 

@@ -106,7 +106,7 @@ async function processInvoiceExtraction(invoiceId, actor = 'system') {
       model: getGeminiModel(),
       extractedAt: new Date().toISOString(),
       errorMessage:
-        'GEMINI_API_KEY is not configured in backend/.env. Set a valid key, restart the backend, and call POST /api/invoices/extract with { "invoiceId": <id> }.',
+        'GEMINI_API_KEY is not configured in server environment variables (backend/.env locally). Set a valid key, restart the backend, and call POST /api/invoices/extract with { "invoiceId": <id> }.',
     };
 
     auditEntries.push({

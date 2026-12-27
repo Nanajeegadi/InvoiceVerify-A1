@@ -11,6 +11,12 @@ const { isAiConfigured, getGeminiModel } = require('./services/aiService');
 const invoiceRoutes = require('./routes/invoiceRoutes');
 
 const app = express();
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Trust reverse proxy headers (e.g., Render) in production
+if (isProduction) {
+  app.set('trust proxy', 1);
+}
 
 // Security HTTP headers
 app.use(helmet());
@@ -21,16 +27,42 @@ const DEFAULT_DEV_ORIGINS = [
   'http://127.0.0.1:5173',
   'http://localhost:3000',
 ];
-const allowedOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean)
-  : DEFAULT_DEV_ORIGINS;
+
+function normalizeOrigin(origin) {
+  return String(origin || '').trim().replace(/\/+$/, '');
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function compileOriginMatcher(pattern) {
+  const normalized = normalizeOrigin(pattern);
+  if (!normalized) return null;
+  if (normalized === '*') {
+    return () => true;
+  }
+  if (normalized.includes('*')) {
+    const regex = new RegExp(`^${normalized.split('*').map(escapeRegex).join('.*')}$`);
+    return (origin) => regex.test(origin);
+  }
+  return (origin) => origin === normalized;
+}
+
+const rawCorsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map(normalizeOrigin).filter(Boolean)
+  : [];
+const allowedOrigins = rawCorsOrigins.length > 0 ? rawCorsOrigins : DEFAULT_DEV_ORIGINS;
+const originMatchers = allowedOrigins.map(compileOriginMatcher).filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow requests with no origin (e.g., Postman, curl, server-to-server)
-    if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+    // Allow requests with no origin (e.g., Postman, curl, health checks, server-to-server)
+    if (!origin) {
+      return callback(null, true);
+    }
+    const normalizedRequestOrigin = normalizeOrigin(origin);
+    if (originMatchers.some((match) => match(normalizedRequestOrigin))) {
       return callback(null, true);
     }
     const corsError = new Error(`Origin ${origin} is not allowed by CORS policy.`);
@@ -46,9 +78,9 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
-// Request logging (disabled in test mode)
+// Request logging (disabled in test mode; structured combined logs in production)
 if (process.env.NODE_ENV !== 'test') {
-  app.use(morgan('dev'));
+  app.use(morgan(isProduction ? 'combined' : 'dev'));
 }
 
 // Body parsers with sensible limits
@@ -145,6 +177,7 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = Number(process.env.PORT) || 5000;
+const HOST = process.env.HOST || '0.0.0.0';
 
 /**
  * Starts the HTTP server after initializing the SQLite database.
@@ -153,12 +186,39 @@ function startServer() {
   try {
     connectDB();
 
-    const server = app.listen(PORT, () => {
+    if (isProduction) {
+      if (rawCorsOrigins.length === 0) {
+        console.warn(
+          '[CORS Warning] CORS_ORIGIN is not set in production; falling back to localhost dev origins. Set CORS_ORIGIN to your deployed frontend URL.'
+        );
+      } else if (allowedOrigins.includes('*')) {
+        console.warn(
+          '[CORS Warning] CORS_ORIGIN is set to "*" with credentials enabled. Restrict CORS_ORIGIN to your exact Vercel domain(s) in production.'
+        );
+      }
+
+      const dbPath = process.env.SQLITE_DB_PATH || 'data/invoices.db';
+      if (dbPath !== ':memory:' && !path.isAbsolute(dbPath)) {
+        console.warn(
+          `[Storage Warning] SQLITE_DB_PATH ("${dbPath}") is relative. On hosts with ephemeral filesystems (like Render), set an absolute path on a mounted persistent disk (e.g. /var/data/invoices.db).`
+        );
+      }
+
+      const uploadDir = process.env.UPLOAD_DIR || 'uploads';
+      if (!path.isAbsolute(uploadDir)) {
+        console.warn(
+          `[Storage Warning] UPLOAD_DIR ("${uploadDir}") is relative. On hosts with ephemeral filesystems (like Render), set an absolute path on a mounted persistent disk (e.g. /var/data/uploads).`
+        );
+      }
+    }
+
+    const server = app.listen(PORT, HOST, () => {
+      const displayHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
       console.log(
-        `[Server] AI Invoice Verification Backend listening on http://localhost:${PORT}`
+        `[Server] AI Invoice Verification Backend listening on http://${displayHost}:${PORT} (bound to ${HOST})`
       );
       console.log(
-        `[AI] Gemini configured: ${isAiConfigured() ? 'YES' : 'NO (set GEMINI_API_KEY in .env)'} | Model: ${getGeminiModel()}`
+        `[AI] Gemini configured: ${isAiConfigured() ? 'YES' : 'NO (set GEMINI_API_KEY in server environment)'} | Model: ${getGeminiModel()}`
       );
     });
 

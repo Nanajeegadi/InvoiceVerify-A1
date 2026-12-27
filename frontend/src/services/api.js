@@ -1,16 +1,31 @@
 import axios from 'axios';
 
+const rawApiBaseUrl = (
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  ''
+)
+  .trim()
+  .replace(/\/+$/, '');
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') ||
-  'http://localhost:5000';
+  rawApiBaseUrl || (import.meta.env.DEV ? 'http://localhost:5000' : '');
+
+if (!API_BASE_URL && import.meta.env.PROD) {
+  console.error(
+    '[InvoiceVerify AI] VITE_API_URL is not configured for this production build. Set VITE_API_URL (e.g. https://invoiceverify-a1.onrender.com) in Vercel Environment Variables and redeploy.'
+  );
+}
 
 /**
  * Centralized Axios client pointing to the AI Invoice Verification backend.
- * Reads base URL from VITE_API_BASE_URL. No AI secrets are stored on the frontend.
+ * Reads base URL from VITE_API_URL (with fallback to VITE_API_BASE_URL for
+ * backward compatibility, and http://localhost:5000 in local dev only).
+ * No AI secrets are stored on the frontend.
  */
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 60000,
+  // Allow headroom for cold starts (e.g. Render), OCR fallback, and Gemini extraction
+  timeout: 90000,
   headers: {
     Accept: 'application/json',
   },
@@ -24,8 +39,14 @@ export function getApiErrorMessage(err, fallback = 'Request failed. Please try a
   const data = err.response?.data;
   if (data?.error) return data.error;
   if (data?.message) return data.message;
+  if (!API_BASE_URL && import.meta.env.PROD) {
+    return 'Backend API URL is not configured (VITE_API_URL is missing). Set VITE_API_URL in Vercel Environment Variables and redeploy.';
+  }
+  if (err.code === 'ECONNABORTED') {
+    return `Request to ${API_BASE_URL || 'the backend'} timed out. If the server is waking up from idle or running OCR/AI extraction, wait a moment and try again.`;
+  }
   if (err.code === 'ERR_NETWORK') {
-    return `Unable to reach backend at ${API_BASE_URL}. Confirm the backend server is running.`;
+    return `Unable to reach backend at ${API_BASE_URL}. Confirm the backend server is running and CORS_ORIGIN allows this frontend URL.`;
   }
   return err.message || fallback;
 }

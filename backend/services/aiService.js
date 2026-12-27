@@ -57,7 +57,7 @@ function getCandidateGeminiModels() {
 function getGenAIClient() {
   if (!isAiConfigured()) {
     const err = new Error(
-      'GEMINI_API_KEY is not configured in backend/.env. Set a valid Google AI Studio key and restart the backend.'
+      'GEMINI_API_KEY is not configured in server environment variables (backend/.env locally). Set a valid Google AI Studio key and restart the backend.'
     );
     err.code = 'AI_NOT_CONFIGURED';
     err.statusCode = 503;
@@ -112,7 +112,7 @@ function classifyAiError(err, model) {
     wrapped.code = 'AI_INVALID_KEY';
     wrapped.statusCode = 401;
     wrapped.message =
-      'Gemini API rejected GEMINI_API_KEY (API_KEY_INVALID). Verify your active Google AI Studio key in backend/.env and restart the backend.';
+      'Gemini API rejected GEMINI_API_KEY (API_KEY_INVALID). Verify your active Google AI Studio key in server environment variables (backend/.env locally) and restart the backend.';
   } else if (
     status === 429 ||
     lower.includes('quota') ||
@@ -133,7 +133,7 @@ function classifyAiError(err, model) {
     wrapped.statusCode = 400;
     const reasonSuffix =
       detail && detail.toLowerCase() !== 'model not found' ? ` (${detail})` : '';
-    wrapped.message = `Configured Gemini model "${model}" is unavailable or not found${reasonSuffix}. Update GEMINI_MODEL in backend/.env to a supported model (for example "gemini-3.5-flash-lite").`;
+    wrapped.message = `Configured Gemini model "${model}" is unavailable or not found${reasonSuffix}. Update GEMINI_MODEL in server environment variables (backend/.env locally) to a supported model (for example "gemini-3.5-flash-lite").`;
   } else if (
     status === 503 ||
     lower.includes('unavailable') ||
@@ -142,7 +142,7 @@ function classifyAiError(err, model) {
   ) {
     wrapped.code = 'AI_SERVICE_UNAVAILABLE';
     wrapped.statusCode = 503;
-    wrapped.message = `Gemini model "${model}" is temporarily unavailable (${detail}). Please retry shortly or switch GEMINI_MODEL in backend/.env.`;
+    wrapped.message = `Gemini model "${model}" is temporarily unavailable (${detail}). Please retry shortly or switch GEMINI_MODEL in server environment variables (backend/.env locally).`;
   } else if (lower.includes('timed out') || lower.includes('timeout')) {
     wrapped.code = 'AI_TIMEOUT';
     wrapped.statusCode = 504;
